@@ -4,6 +4,7 @@ Debian packages of my projects for Debian 12 / 13, Raspberry Pi OS 12 / 13 (64-b
 and arm64:
 
 - [remove-ads](https://github.com/Lamarqe/Remove-Ads)
+- [mpdcast-dab](https://github.com/Lamarqe/mpdcast-dab)
 
 ## Installation
 

@@ -8,6 +8,7 @@
   },
   "runners": {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"},
   "packages": [
-    {"name": "remove-ads", "repository": "https://github.com/Lamarqe/Remove-Ads", "branch": "main", "architecture": "all"}
+    {"name": "remove-ads", "repository": "https://github.com/Lamarqe/Remove-Ads", "branch": "main", "architecture": "all"},
+    {"name": "mpdcast-dab", "repository": "https://github.com/Lamarqe/mpdcast-dab", "branch": "main", "architecture": "any"}
   ]
 }
