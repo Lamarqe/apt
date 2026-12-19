@@ -1,0 +1,112 @@
+# Builds changed packages and publishes the apt repository on GitHub Pages, see README.md
+name: publish
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build all packages again, even without changes
+        type: boolean
+  push:
+    branches: [main]
+    paths-ignore: ["README.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          touch pool.txt
+          # the release does not exist before the first run
+          if [ "$REBUILD" != true ] && [ -n "$(gh release list --json tagName --jq '.[] | select(.tagName == "pool") | .tagName')" ]; then
+            gh release view pool --json assets --jq '.assets[].name' > pool.txt
+          fi
+          builds=$(./repo.py plan < pool.txt)
+          echo "$builds" | jq .
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    name: ${{ matrix.name }} (${{ matrix.suite }}, ${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./build-package.sh "${{ matrix.repository }}" "${{ matrix.commit }}" "${{ matrix.version }}" output
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}-${{ matrix.suite }}-${{ matrix.architecture }}
+          path: output/*.deb
+          if-no-files-found: error
+
+  # also runs if a build failed: the previous version of that package stays in the repository
+  publish:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: new
+          merge-multiple: true
+
+      # the assets of the release "pool" are the current packages
+      - name: Update package pool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(gh release list --json tagName --jq '.[] | select(.tagName == "pool") | .tagName')" ]; then
+            gh release create pool --title "Package pool" --notes "Storage of the publish workflow. Please install the packages with apt, see README."
+          fi
+          if ls new/*.deb > /dev/null 2>&1; then
+            gh release view pool --json assets --jq '.assets[].name' > pool.txt
+            gh release upload pool new/*.deb --clobber
+            for name in $(cd new && ../repo.py superseded *.deb < ../pool.txt); do
+              gh release delete-asset pool "$name" --yes
+            done
+          fi
+          gh release download pool --dir pool --pattern '*.deb'
+
+      - name: Create signed repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          [ -n "$APT_SIGNING_KEY" ] || { echo "::error::Secret APT_SIGNING_KEY is missing"; exit 1; }
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          ./repo.py build pool site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5

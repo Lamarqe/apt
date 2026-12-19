@@ -1,0 +1,13 @@
+{
+  "url": "https://lamarqe.github.io/apt/",
+  "suites": {
+    "bookworm": {"image": "debian:bookworm", "suffix": "deb12.1", "system": "Debian 12, Raspberry Pi OS 12 (64-bit)"},
+    "trixie": {"image": "debian:trixie", "suffix": "deb13.1", "system": "Debian 13, Raspberry Pi OS 13 (64-bit)"},
+    "noble": {"image": "ubuntu:24.04", "suffix": "ubuntu24.04.1", "system": "Ubuntu 24.04"},
+    "resolute": {"image": "ubuntu:26.04", "suffix": "ubuntu26.04.1", "system": "Ubuntu 26.04"}
+  },
+  "runners": {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"},
+  "packages": [
+    {"name": "remove-ads", "repository": "https://github.com/Lamarqe/Remove-Ads", "branch": "main", "architecture": "all"}
+  ]
+}
